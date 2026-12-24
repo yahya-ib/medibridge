@@ -1,13 +1,11 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
   <title>Dashboard | Cliniva</title>
   <meta name="theme-color" content="#061b16">
-  <link rel="icon" type="image/png" href="cliniva-logo.png">
+  <link rel="icon" type="image/png" href="cliniva-icon.png">
 
   <style>
     * {
@@ -37,6 +35,7 @@
     .brand-logo {
       display: block;
       width: 205px;
+      max-width: 100%;
       height: auto;
     }
 
@@ -59,9 +58,7 @@
       padding: 45px 25px;
     }
 
-    .welcome {
-      margin-bottom: 35px;
-    }
+    .welcome { margin-bottom: 35px; }
 
     .welcome small {
       color: #54e6a0;
@@ -116,10 +113,6 @@
       margin-bottom: 20px;
     }
 
-    .section-heading h2 {
-      font-size: 21px;
-    }
-
     button {
       background: #54e6a0;
       color: #061b16;
@@ -128,12 +121,9 @@
       border-radius: 8px;
       font-weight: 700;
       cursor: pointer;
-      font-size: 13px;
     }
 
-    button:hover {
-      background: #7af5b9;
-    }
+    button:hover { background: #7af5b9; }
 
     form {
       display: none;
@@ -144,9 +134,7 @@
       margin: 20px 0;
     }
 
-    form h3 {
-      margin-bottom: 20px;
-    }
+    form h3 { margin-bottom: 20px; }
 
     label {
       display: block;
@@ -165,11 +153,10 @@
       background: #081b18;
       color: white;
       font: inherit;
-      outline: none;
     }
 
     input:focus, textarea:focus {
-      border-color: #54e6a0;
+      outline: 1px solid #54e6a0;
     }
 
     textarea {
@@ -203,12 +190,10 @@
       margin-top: 18px;
     }
 
-    .delete:hover {
-      background: #a34b4b;
-    }
+    .delete:hover { background: #a34b4b; }
 
     .empty {
-      color: #a9c1b9;
+      color: #a9c1b6;
       margin-top: 25px;
       padding: 25px;
       border: 1px dashed #355b50;
@@ -226,46 +211,29 @@
     }
 
     @media(max-width: 600px) {
-      main {
-        padding: 30px 18px;
-      }
-
-      .welcome h1 {
-        font-size: 27px;
-      }
-
-      header {
-        padding: 17px 20px;
-      }
-
-      .brand-logo {
-        width: 170px;
-      }
+      main { padding: 30px 18px; }
+      header { padding: 17px 20px; }
+      .brand-logo { width: 170px; }
+      .welcome h1 { font-size: 27px; }
     }
   </style>
 </head>
 
 <body>
-
   <header>
-
     <a href="index.html" aria-label="Cliniva homepage">
-      <img
-        src="cliniva-logo.png"
-        alt="Cliniva - Connecting Care. Improving Health."
-        class="brand-logo"
-      >
+      <img src="cliniva-logo.png"
+           alt="Cliniva"
+           class="brand-logo">
     </a>
 
     <div class="header-right">
       <a href="index.html">Home</a>
       <span>Healthcare Management</span>
     </div>
-
   </header>
 
   <main>
-
     <section class="welcome">
       <small>Cliniva Workspace</small>
       <h1>Dashboard</h1>
@@ -276,7 +244,6 @@
     </section>
 
     <section class="stats">
-
       <div class="card">
         <p>Medical outreaches</p>
         <h2 id="total">0</h2>
@@ -296,18 +263,17 @@
         <p>Referrals</p>
         <h2>0</h2>
       </div>
-
     </section>
 
     <section>
-
       <div class="section-heading">
         <h2>Medical outreaches</h2>
-        <button onclick="toggleForm()">+ New outreach</button>
+        <button type="button" onclick="toggleForm()">
+          + New outreach
+        </button>
       </div>
 
       <form id="outreachForm">
-
         <h3>Create new outreach</h3>
 
         <label for="title">Outreach title</label>
@@ -324,13 +290,10 @@
           placeholder="Describe the outreach programme"></textarea>
 
         <button type="submit">Save outreach</button>
-
       </form>
 
       <div id="outreachList"></div>
-
     </section>
-
   </main>
 
   <footer>
@@ -345,19 +308,18 @@
     const list = document.getElementById("outreachList");
     const total = document.getElementById("total");
 
-    // Preserve existing outreach records.
     let outreaches = [];
 
     try {
-      outreaches = JSON.parse(
+      const saved = JSON.parse(
         localStorage.getItem("medibridgeOutreaches") || "[]"
       );
 
-      if (!Array.isArray(outreaches)) {
-        outreaches = [];
+      if (Array.isArray(saved)) {
+        outreaches = saved;
       }
     } catch (error) {
-      outreaches = [];
+      console.error("Could not read saved outreaches:", error);
     }
 
     function toggleForm() {
@@ -381,7 +343,6 @@
         empty.className = "empty";
         empty.textContent =
           "No outreaches yet. Create your first outreach.";
-
         list.appendChild(empty);
         return;
       }
@@ -391,7 +352,8 @@
         card.className = "outreach";
 
         const heading = document.createElement("h3");
-        heading.textContent = outreach.title || "Untitled outreach";
+        heading.textContent =
+          outreach.title || "Untitled outreach";
 
         const location = document.createElement("p");
         location.textContent =
@@ -446,6 +408,5 @@
 
     renderOutreaches();
   </script>
-
 </body>
 </html>
