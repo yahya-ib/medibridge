@@ -19,36 +19,32 @@
             const result = document.getElementById("result");
 
             try {
-                if (typeof SUPABASE_URL === "undefined" ||
-                    typeof SUPABASE_KEY === "undefined") {
-                    throw new Error(
-                        "Supabase credentials are not loading. Check supabase.js."
-                    );
+                if (!window.mediBridgeSupabase) {
+                    throw new Error("Supabase client could not be created. Check your credentials.");
                 }
 
                 const response = await fetch(
-                    SUPABASE_URL + "/auth/v1/settings",
+                    window.SUPABASE_URL + "/auth/v1/settings",
                     {
                         method: "GET",
                         headers: {
-                            apikey: SUPABASE_KEY
+                            apikey: window.SUPABASE_KEY
                         }
                     }
                 );
 
                 if (response.ok) {
                     result.textContent =
-                        "✅ Connected successfully to Supabase!";
+                        "✅ MediBridge connected to Supabase successfully!";
                 } else {
                     const error = await response.text();
-
                     result.textContent =
                         "❌ Error " + response.status + ": " + error;
                 }
 
             } catch (error) {
                 result.textContent =
-                    "❌ Connection error: " + error.message;
+                    "❌ " + error.message;
             }
         }
 
