@@ -275,8 +275,8 @@
       </div>
 
       <div class="card">
-        <p>Patients registered</p>
-        <h2>—</h2>
+        <p>Demo patients registered</p>
+        <h2 id="patientTotal">—</h2>
       </div>
 
       <div class="card">
@@ -290,6 +290,23 @@
       </div>
     </section>
 
+    <section aria-labelledby="patientHeading">
+      <div class="section-heading"><h2 id="patientHeading">Patient registration</h2></div>
+      <p class="status"><strong>Demo mode only.</strong> Do not enter real patient names, phone numbers, addresses, medical details or other personal information. This module generates a fictional patient ID only.</p>
+      <form id="patientForm">
+        <h3>Register a demo patient</h3>
+        <label for="patientOutreach">Link to an outreach (optional)</label>
+        <select id="patientOutreach"><option value="">No outreach</option></select>
+        <button type="submit">Register demo patient</button>
+      </form>
+      <form id="patientSearchForm">
+        <label for="patientSearch">Find a demo patient by ID</label>
+        <input id="patientSearch" type="search" placeholder="Paste the complete demo patient ID" autocomplete="off">
+        <button type="submit">Search</button>
+      </form>
+      <p id="patientStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="patientList"></div>
+    </section>
     <section>
       <div class="section-heading">
         <h2>Medical outreaches</h2>
@@ -345,6 +362,7 @@
     const canManage = () => activeOrg && ["owner", "admin"].includes(activeOrg.role);
     function applyPermissions() {
       el("newOutreach").hidden = !canManage();
+      el("patientForm").hidden = !canManage();
       if (!canManage()) closeForm();
     }
 
@@ -412,6 +430,51 @@
         list.append(card);
       }
     }
+    function resetPatients() {
+      el("patientList").replaceChildren();
+      el("patientTotal").textContent = "—";
+      el("patientSearch").value = "";
+      el("patientOutreach").replaceChildren(new Option("No outreach", ""));
+      status("patientStatus", "");
+    }
+    function updatePatientOutreaches(records) {
+      const select = el("patientOutreach"), selected = select.value;
+      select.replaceChildren(new Option("No outreach", ""));
+      for (const record of records) select.add(new Option(record.title, record.id));
+      if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    }
+    async function loadPatients() {
+      const current = epoch, org = activeOrg?.id;
+      if (!org) return;
+      const search = el("patientSearch").value.trim();
+      let query = api.from("patient_registry_demo").select("id,registered_at,outreach_id,outreaches(title)", {count:"exact"}).eq("organization_id", org);
+      if (search) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search)) {
+          status("patientStatus", "Enter the complete demo patient ID."); return;
+        }
+        query = query.eq("id", search);
+      }
+      const result = await query.order("registered_at",{ascending:false}).limit(50);
+      if (current !== epoch || activeOrg?.id !== org) return;
+      if (result.error) throw result.error;
+      const list = el("patientList");
+      list.replaceChildren();
+      if (!search) el("patientTotal").textContent = result.count;
+      if (!result.data.length) {
+        const p = document.createElement("p"); p.className = "empty";
+        p.textContent = search ? "No demo patient found." : "No demo patients registered.";
+        list.append(p);
+      }
+      for (const patient of result.data) {
+        const card = document.createElement("article"); card.className = "outreach";
+        const heading = document.createElement("h3"); heading.textContent = "Demo patient";
+        const code = document.createElement("p"); code.textContent = "ID: " + patient.id; code.style.overflowWrap = "anywhere";
+        const date = document.createElement("p"); date.textContent = "Registered: " + new Date(patient.registered_at).toLocaleString();
+        const outreach = document.createElement("p"); outreach.textContent = "Outreach: " + (patient.outreaches?.title || "Not linked");
+        card.append(heading, code, date, outreach); list.append(card);
+      }
+      status("patientStatus", !search && result.count > result.data.length ? "Showing the latest " + result.data.length + " demo patients." : "");
+    }
     async function loadRecords() {
       const current = epoch, org = activeOrg?.id;
       if (!org) return;
@@ -419,6 +482,7 @@
       if (current !== epoch || !user || activeOrg?.id !== org) return;
       if (response.error) throw response.error;
       render(response.data, response.count);
+      updatePatientOutreaches(response.data);
       status("outreachStatus", response.count > response.data.length ? "Showing the first " + response.data.length + " outreaches." : "");
     }
     async function refresh() {
@@ -426,9 +490,12 @@
       const current = epoch;
       setBusy(true);
       status("outreachStatus", "Loading outreaches…");
-      try { await loadRecords(); }
-      catch { if (current === epoch) status("outreachStatus", "Could not load outreaches. Please retry."); }
-      finally { if (current === epoch) setBusy(false); }
+      try {
+        try { await loadRecords(); }
+        catch { if (current === epoch) status("outreachStatus", "Could not load outreaches. Please retry."); }
+        try { await loadPatients(); }
+        catch { if (current === epoch) status("patientStatus", "Could not load demo patients. Please retry."); }
+      } finally { if (current === epoch) setBusy(false); }
     }
     async function removeRecord(id) {
       if (busy || !user || !canManage() || !confirm("Delete this outreach permanently?")) return;
@@ -475,6 +542,7 @@
       setBusy(false);
       closeForm();
       list.replaceChildren();
+      resetPatients();
       total.textContent = "—";
       status("outreachStatus", "");
       workspace.hidden = true;
@@ -489,6 +557,7 @@
       activeOrg = null;
       closeForm();
       list.replaceChildren();
+      resetPatients();
       total.textContent = "—";
       setBusy(false);
       const { data, error } = await api.from("organization_members").select("organization_id,role,organizations(id,name)").eq("user_id", user.id);
@@ -563,6 +632,29 @@
       finally { el("signOut").disabled = false; }
     });
     orgSelect.addEventListener("change", switchOrganization);
+    el("patientForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !user || !canManage()) return;
+      const current = epoch, org = activeOrg.id, outreach = el("patientOutreach").value;
+      setBusy(true); status("patientStatus", "Registering demo patient…");
+      try {
+        const result = await api.from("patient_registry_demo").insert({organization_id:org, outreach_id:outreach || null}).select("id").single();
+        if (current !== epoch) return;
+        if (result.error) throw result.error;
+        el("patientSearch").value = "";
+        await loadPatients();
+        if (current === epoch) status("patientStatus", "Demo patient registered. ID: " + result.data.id);
+      } catch { if (current === epoch) status("patientStatus", "Could not register demo patient. Please retry."); }
+      finally { if (current === epoch) setBusy(false); }
+    });
+    el("patientSearchForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !user) return;
+      const current = epoch; setBusy(true);
+      try { await loadPatients(); }
+      catch { if (current === epoch) status("patientStatus", "Could not search demo patients. Please retry."); }
+      finally { if (current === epoch) setBusy(false); }
+    });
     el("refreshButton").addEventListener("click", refresh);
     el("cancelButton").addEventListener("click", closeForm);
     if (api) {
