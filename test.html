@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>MediBridge Connection Test</title>
+</head>
+<body>
+    <h2>Testing Supabase connection...</h2>
+    <p id="result">Please wait...</p>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+
+    <script>
+        async function testConnection() {
+            try {
+                const response = await fetch(
+                    SUPABASE_URL + "/auth/v1/settings",
+                    {
+                        headers: {
+                            apikey: SUPABASE_KEY
+                        }
+                    }
+                );
+
+                if (response.ok) {
+                    document.getElementById("result").innerHTML =
+                        "✅ MediBridge connected to Supabase successfully!";
+                } else {
+                    document.getElementById("result").innerHTML =
+                        "❌ Connection failed. Check your URL and publishable key.";
+                }
+            } catch (error) {
+                document.getElementById("result").innerHTML =
+                    "❌ Error connecting to Supabase.";
+            }
+        }
+
+        testConnection();
+    </script>
+</body>
+</html>
