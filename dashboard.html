@@ -1,168 +1,364 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard | MediBridge</title>
-  <link rel="icon" href="data:,">
+
+  <title>Dashboard | Cliniva</title>
+  <meta name="theme-color" content="#061b16">
+  <link rel="icon" type="image/png" href="cliniva-logo.png">
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     body {
-      margin: 0;
-      background: #081b18;
-      color: white;
-      font-family: Arial, sans-serif;
+      background: #061b16;
+      color: #f4fff9;
+      font-family: Inter, Arial, sans-serif;
+      min-height: 100vh;
     }
 
     header {
-      background: #102b25;
-      padding: 25px;
-      color: #5ce1a5;
-      font-size: 24px;
-      font-weight: bold;
+      background: #0b241b;
+      border-bottom: 1px solid #1c4030;
+      padding: 17px 5%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .brand-logo {
+      display: block;
+      width: 205px;
+      height: auto;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      color: #a9c1b6;
+      font-size: 13px;
+    }
+
+    .header-right a {
+      color: #54e6a0;
+      text-decoration: none;
     }
 
     main {
-      max-width: 1000px;
+      max-width: 1200px;
       margin: auto;
-      padding: 30px 20px;
+      padding: 45px 25px;
+    }
+
+    .welcome {
+      margin-bottom: 35px;
+    }
+
+    .welcome small {
+      color: #54e6a0;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      font-weight: bold;
+      font-size: 11px;
+    }
+
+    .welcome h1 {
+      font-size: 32px;
+      margin: 12px 0;
     }
 
     .subtitle {
-      color: #a9c1b9;
+      color: #a9c1b6;
+      font-size: 14px;
+      line-height: 1.7;
     }
 
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: 15px;
-      margin: 30px 0;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 18px;
+      margin-bottom: 45px;
     }
 
-    .card, .outreach {
-      background: #102b25;
-      border: 1px solid #24483e;
+    .card {
+      background: linear-gradient(145deg, #102b22, #0b2119);
+      border: 1px solid #204735;
       border-radius: 15px;
-      padding: 20px;
+      padding: 25px;
+    }
+
+    .card p {
+      color: #a9c1b6;
+      font-size: 13px;
     }
 
     .card h2 {
-      color: #5ce1a5;
-      font-size: 34px;
-      margin: 10px 0;
+      color: #54e6a0;
+      font-size: 36px;
+      margin-top: 15px;
+    }
+
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .section-heading h2 {
+      font-size: 21px;
     }
 
     button {
-      background: #5ce1a5;
-      color: #081b18;
+      background: #54e6a0;
+      color: #061b16;
       border: none;
-      padding: 14px 20px;
+      padding: 13px 20px;
       border-radius: 8px;
-      font-weight: bold;
+      font-weight: 700;
       cursor: pointer;
+      font-size: 13px;
+    }
+
+    button:hover {
+      background: #7af5b9;
     }
 
     form {
       display: none;
-      background: #102b25;
+      background: #102b22;
+      border: 1px solid #204735;
       padding: 25px;
       border-radius: 15px;
       margin: 20px 0;
+    }
+
+    form h3 {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: #b9d0c5;
+      margin-bottom: 8px;
     }
 
     input, textarea {
       display: block;
       width: 100%;
       padding: 14px;
-      margin-bottom: 15px;
+      margin-bottom: 18px;
       border: 1px solid #355b50;
       border-radius: 8px;
       background: #081b18;
       color: white;
       font: inherit;
+      outline: none;
+    }
+
+    input:focus, textarea:focus {
+      border-color: #54e6a0;
+    }
+
+    textarea {
+      min-height: 100px;
+      resize: vertical;
     }
 
     .outreach {
+      background: #102b22;
+      border: 1px solid #204735;
+      border-radius: 13px;
+      padding: 22px;
       margin-top: 15px;
+    }
+
+    .outreach h3 {
+      color: #54e6a0;
+      margin-bottom: 12px;
     }
 
     .outreach p {
       color: #b8cbc5;
+      font-size: 14px;
+      margin-top: 8px;
+      line-height: 1.6;
     }
 
     .delete {
-      background: #ff7676;
-      margin-top: 10px;
+      background: #713b3b;
+      color: white;
+      margin-top: 18px;
+    }
+
+    .delete:hover {
+      background: #a34b4b;
     }
 
     .empty {
       color: #a9c1b9;
       margin-top: 25px;
+      padding: 25px;
+      border: 1px dashed #355b50;
+      border-radius: 12px;
+      text-align: center;
+    }
+
+    footer {
+      text-align: center;
+      border-top: 1px solid #19392d;
+      padding: 25px;
+      color: #78998a;
+      font-size: 12px;
+      margin-top: 60px;
+    }
+
+    @media(max-width: 600px) {
+      main {
+        padding: 30px 18px;
+      }
+
+      .welcome h1 {
+        font-size: 27px;
+      }
+
+      header {
+        padding: 17px 20px;
+      }
+
+      .brand-logo {
+        width: 170px;
+      }
     }
   </style>
 </head>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="supabase.js"></script>
+
 <body>
 
-  <header>MediBridge</header>
+  <header>
+
+    <a href="index.html" aria-label="Cliniva homepage">
+      <img
+        src="cliniva-logo.png"
+        alt="Cliniva - Connecting Care. Improving Health."
+        class="brand-logo"
+      >
+    </a>
+
+    <div class="header-right">
+      <a href="index.html">Home</a>
+      <span>Healthcare Management</span>
+    </div>
+
+  </header>
 
   <main>
-    <h1>Dashboard</h1>
 
-    <p class="subtitle">
-      Manage your community healthcare programmes.
-    </p>
+    <section class="welcome">
+      <small>Cliniva Workspace</small>
+      <h1>Dashboard</h1>
+      <p class="subtitle">
+        Manage your healthcare programmes, medical outreaches
+        and community health activities.
+      </p>
+    </section>
 
-    <div class="stats">
+    <section class="stats">
+
       <div class="card">
-        Medical outreaches
+        <p>Medical outreaches</p>
         <h2 id="total">0</h2>
       </div>
 
       <div class="card">
-        Patients registered
+        <p>Patients registered</p>
         <h2>0</h2>
       </div>
 
       <div class="card">
-        Health screenings
+        <p>Health screenings</p>
         <h2>0</h2>
       </div>
 
       <div class="card">
-        Referrals
+        <p>Referrals</p>
         <h2>0</h2>
       </div>
-    </div>
 
-    <h2>Medical outreaches</h2>
+    </section>
 
-    <button onclick="toggleForm()">+ New outreach</button>
+    <section>
 
-    <form id="outreachForm">
-      <input id="title" placeholder="Outreach title" required>
-      <input id="location" placeholder="Location" required>
-      <input id="date" type="date" required>
-      <textarea id="description"
-        placeholder="Outreach description"></textarea>
+      <div class="section-heading">
+        <h2>Medical outreaches</h2>
+        <button onclick="toggleForm()">+ New outreach</button>
+      </div>
 
-      <button type="submit">Save outreach</button>
-    </form>
+      <form id="outreachForm">
 
-    <div id="outreachList"></div>
+        <h3>Create new outreach</h3>
+
+        <label for="title">Outreach title</label>
+        <input id="title" placeholder="Enter outreach title" required>
+
+        <label for="location">Location</label>
+        <input id="location" placeholder="Enter location" required>
+
+        <label for="date">Date</label>
+        <input id="date" type="date" required>
+
+        <label for="description">Description</label>
+        <textarea id="description"
+          placeholder="Describe the outreach programme"></textarea>
+
+        <button type="submit">Save outreach</button>
+
+      </form>
+
+      <div id="outreachList"></div>
+
+    </section>
+
   </main>
+
+  <footer>
+    © 2026 Cliniva. Connecting Care. Improving Health.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase.js"></script>
 
   <script>
     const form = document.getElementById("outreachForm");
     const list = document.getElementById("outreachList");
     const total = document.getElementById("total");
 
-    let outreaches = JSON.parse(
-      localStorage.getItem("medibridgeOutreaches") || "[]"
-    );
+    // Preserve existing outreach records.
+    let outreaches = [];
+
+    try {
+      outreaches = JSON.parse(
+        localStorage.getItem("medibridgeOutreaches") || "[]"
+      );
+
+      if (!Array.isArray(outreaches)) {
+        outreaches = [];
+      }
+    } catch (error) {
+      outreaches = [];
+    }
 
     function toggleForm() {
       form.style.display =
@@ -183,7 +379,9 @@
       if (outreaches.length === 0) {
         const empty = document.createElement("p");
         empty.className = "empty";
-        empty.textContent = "No outreaches yet.";
+        empty.textContent =
+          "No outreaches yet. Create your first outreach.";
+
         list.appendChild(empty);
         return;
       }
@@ -193,28 +391,37 @@
         card.className = "outreach";
 
         const heading = document.createElement("h3");
-        heading.textContent = outreach.title;
+        heading.textContent = outreach.title || "Untitled outreach";
 
         const location = document.createElement("p");
-        location.textContent = outreach.location;
+        location.textContent =
+          "Location: " + (outreach.location || "Not specified");
 
         const date = document.createElement("p");
-        date.textContent = outreach.date;
+        date.textContent =
+          "Date: " + (outreach.date || "Not specified");
 
         const description = document.createElement("p");
-        description.textContent = outreach.description;
+        description.textContent = outreach.description || "";
 
         const remove = document.createElement("button");
         remove.className = "delete";
         remove.textContent = "Delete";
+
         remove.onclick = () => {
-          outreaches.splice(index, 1);
-          saveData();
-          renderOutreaches();
+          if (confirm("Are you sure you want to delete this outreach?")) {
+            outreaches.splice(index, 1);
+            saveData();
+            renderOutreaches();
+          }
         };
 
         card.append(
-          heading, location, date, description, remove
+          heading,
+          location,
+          date,
+          description,
+          remove
         );
 
         list.appendChild(card);
@@ -225,10 +432,10 @@
       event.preventDefault();
 
       outreaches.push({
-        title: document.getElementById("title").value,
-        location: document.getElementById("location").value,
+        title: document.getElementById("title").value.trim(),
+        location: document.getElementById("location").value.trim(),
         date: document.getElementById("date").value,
-        description: document.getElementById("description").value
+        description: document.getElementById("description").value.trim()
       });
 
       saveData();
