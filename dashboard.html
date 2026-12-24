@@ -280,13 +280,13 @@
       </div>
 
       <div class="card">
-        <p>Health screenings</p>
-        <h2>—</h2>
+        <p>Demo health screenings</p>
+        <h2 id="screeningTotal">—</h2>
       </div>
 
       <div class="card">
-        <p>Referrals</p>
-        <h2>—</h2>
+        <p>Demo referrals</p>
+        <h2 id="referralTotal">—</h2>
       </div>
     </section>
 
@@ -306,6 +306,32 @@
       </form>
       <p id="patientStatus" class="status" role="status" aria-live="polite"></p>
       <div id="patientList"></div>
+    </section>
+
+    <section aria-labelledby="screeningHeading">
+      <div class="section-heading"><h2 id="screeningHeading">Health screening — demo</h2></div>
+      <p class="status">Synthetic patients and fictional outcomes only. Do not enter real measurements or clinical information.</p>
+      <form id="screeningForm">
+        <h3>Record a demo screening</h3>
+        <label for="screeningPatient">Demo patient</label><select id="screeningPatient" required><option value="">Select a demo patient</option></select>
+        <label for="screeningType">Screening type</label><select id="screeningType" required><option value="blood_pressure">Blood pressure</option><option value="blood_glucose">Blood glucose</option><option value="bmi">BMI</option><option value="general">General</option></select>
+        <label for="screeningOutcome">Fictional outcome</label><select id="screeningOutcome" required><option value="routine">Routine</option><option value="follow_up">Follow-up</option><option value="urgent">Urgent</option></select>
+        <button type="submit">Save demo screening</button>
+      </form>
+      <p id="screeningStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="screeningList"></div>
+    </section>
+    <section aria-labelledby="referralHeading">
+      <div class="section-heading"><h2 id="referralHeading">Referrals — demo</h2></div>
+      <p class="status">Fictional referrals only. No real facilities, patient details or clinical notes are stored.</p>
+      <form id="referralForm">
+        <h3>Create a demo referral</h3>
+        <label for="referralPatient">Demo patient</label><select id="referralPatient" required><option value="">Select a demo patient</option></select>
+        <label for="referralDestination">Fictional destination type</label><select id="referralDestination" required><option value="primary_care">Primary care</option><option value="hospital">Hospital</option><option value="specialist">Specialist</option></select>
+        <button type="submit">Create demo referral</button>
+      </form>
+      <p id="referralStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="referralList"></div>
     </section>
     <section>
       <div class="section-heading">
@@ -363,6 +389,8 @@
     function applyPermissions() {
       el("newOutreach").hidden = !canManage();
       el("patientForm").hidden = !canManage();
+      el("screeningForm").hidden = !canManage();
+      el("referralForm").hidden = !canManage();
       if (!canManage()) closeForm();
     }
 
@@ -436,6 +464,11 @@
       el("patientSearch").value = "";
       el("patientOutreach").replaceChildren(new Option("No outreach", ""));
       status("patientStatus", "");
+      for (const kind of ["screening","referral"]) {
+        el(kind+"List").replaceChildren(); el(kind+"Total").textContent="—";
+        el(kind+"Patient").replaceChildren(new Option("Select a demo patient",""));
+        status(kind+"Status","");
+      }
     }
     function updatePatientOutreaches(records) {
       const select = el("patientOutreach"), selected = select.value;
@@ -457,6 +490,12 @@
       const result = await query.order("registered_at",{ascending:false}).limit(50);
       if (current !== epoch || activeOrg?.id !== org) return;
       if (result.error) throw result.error;
+      if (!search) for (const kind of ["screening","referral"]) {
+        const select = el(kind+"Patient"), selected = select.value;
+        select.replaceChildren(new Option("Select a demo patient",""));
+        for (const p of result.data) select.add(new Option(p.id,p.id));
+        if ([...select.options].some(o=>o.value===selected)) select.value=selected;
+      }
       const list = el("patientList");
       list.replaceChildren();
       if (!search) el("patientTotal").textContent = result.count;
@@ -485,6 +524,61 @@
       updatePatientOutreaches(response.data);
       status("outreachStatus", response.count > response.data.length ? "Showing the first " + response.data.length + " outreaches." : "");
     }
+
+    const demoLabel = value => value.split("_").map(w=>w[0].toUpperCase()+w.slice(1)).join(" ");
+    async function loadDemo(kind) {
+      const current=epoch, org=activeOrg?.id; if(!org)return;
+      const table=kind==="screening"?"screenings_demo":"referrals_demo";
+      const fields=kind==="screening"?"id,patient_id,screening_type,outcome,created_at":"id,patient_id,destination,status,created_at";
+      const result=await api.from(table).select(fields,{count:"exact"}).eq("organization_id",org).order("created_at",{ascending:false}).limit(50);
+      if(current!==epoch||activeOrg?.id!==org)return;
+      if(result.error)throw result.error;
+      el(kind+"Total").textContent=result.count;
+      const list=el(kind+"List"); list.replaceChildren();
+      if(!result.data.length){const p=document.createElement("p");p.className="empty";p.textContent="No demo "+kind+"s yet.";list.append(p);}
+      for(const record of result.data){
+        const card=document.createElement("article");card.className="outreach";
+        const title=document.createElement("h3");title.textContent=demoLabel(kind==="screening"?record.screening_type:record.destination);
+        const patient=document.createElement("p");patient.textContent="Demo patient: "+record.patient_id;patient.style.overflowWrap="anywhere";
+        const date=document.createElement("p");date.textContent="Created: "+new Date(record.created_at).toLocaleString();
+        const state=document.createElement("p");state.textContent=(kind==="screening"?"Fictional outcome: ":"Status: ")+demoLabel(kind==="screening"?record.outcome:record.status);
+        card.append(title,patient,date,state);
+        if(kind==="referral"&&canManage()){
+          const select=document.createElement("select");select.setAttribute("aria-label","Update demo referral status");
+          for(const value of ["pending","completed","cancelled"])select.add(new Option(demoLabel(value),value));
+          select.value=record.status;
+          const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent="Update status";button.disabled=busy;
+          button.onclick=async()=>{
+            if(busy||!canManage())return;const version=epoch,orgId=activeOrg.id;
+            setBusy(true);
+            try{
+              const r=await api.from("referrals_demo").update({status:select.value}).eq("id",record.id).eq("organization_id",orgId).select("id");
+              if(version!==epoch)return;if(r.error||r.data.length!==1)throw r.error;
+              await loadDemo("referral");if(version===epoch)status("referralStatus","Demo referral status updated.");
+            }catch{if(version===epoch)status("referralStatus","Could not update demo referral. Please retry.");}
+            finally{if(version===epoch)setBusy(false);}
+          };
+          card.append(select,button);
+        }
+        list.append(card);
+      }
+      if(result.count>result.data.length)status(kind+"Status","Showing the latest 50 demo records.");
+    }
+    for(const kind of ["screening","referral"]){
+      el(kind+"Form").addEventListener("submit",async event=>{
+        event.preventDefault();if(busy||!user||!canManage())return;
+        const current=epoch,org=activeOrg.id,patient=el(kind+"Patient").value;
+        if(!patient){status(kind+"Status","Select a demo patient first.");return;}
+        const data=kind==="screening"?{screening_type:el("screeningType").value,outcome:el("screeningOutcome").value}:{destination:el("referralDestination").value};
+        setBusy(true);status(kind+"Status","Saving demo record…");
+        try{
+          const r=await api.from(kind==="screening"?"screenings_demo":"referrals_demo").insert({...data,organization_id:org,patient_id:patient}).select("id");
+          if(current!==epoch)return;if(r.error||r.data.length!==1)throw r.error;
+          await loadDemo(kind);if(current===epoch)status(kind+"Status","Demo "+kind+" saved.");
+        }catch{if(current===epoch)status(kind+"Status","Could not save demo "+kind+". Please retry.");}
+        finally{if(current===epoch)setBusy(false);}
+      });
+    }
     async function refresh() {
       if (busy || !user) return;
       const current = epoch;
@@ -495,6 +589,10 @@
         catch { if (current === epoch) status("outreachStatus", "Could not load outreaches. Please retry."); }
         try { await loadPatients(); }
         catch { if (current === epoch) status("patientStatus", "Could not load demo patients. Please retry."); }
+        for (const kind of ["screening","referral"]) {
+          try { await loadDemo(kind); }
+          catch { if(current===epoch) status(kind+"Status","Could not load demo records. Please retry."); }
+        }
       } finally { if (current === epoch) setBusy(false); }
     }
     async function removeRecord(id) {
