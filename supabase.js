@@ -1,11 +1,7 @@
 
 window.SUPABASE_URL = "https://ocjzqzdlvhvgylprwftl.supabase.co";
 
-window.SUPABASE_KEY = "sb_publishable_csOMd2nWZspqas6bZPqRXQ_P1N43UzY";
-
-if (!window.supabase) {
-    throw new Error("Supabase library failed to load.");
-}
+window.SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
 
 window.mediBridgeSupabase = window.supabase.createClient(
     window.SUPABASE_URL,
