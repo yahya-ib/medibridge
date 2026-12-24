@@ -144,7 +144,7 @@
       margin-bottom: 8px;
     }
 
-    input, textarea {
+    input, textarea, select {
       display: block;
       width: 100%;
       padding: 14px;
@@ -259,6 +259,9 @@
     <section class="welcome">
       <small>Cliniva Workspace</small>
       <h1>Dashboard</h1>
+      <label for="organizationSelect">Organisation</label>
+      <select id="organizationSelect" aria-label="Select organisation"></select>
+      <p id="organizationRole" class="subtitle"></p>
       <p class="subtitle">
         Manage your healthcare programmes, medical outreaches
         and community health activities.
@@ -292,7 +295,7 @@
         <h2>Medical outreaches</h2>
         <div class="controls">
           <button type="button" id="refreshButton" class="secondary">Refresh</button>
-          <button type="button" onclick="toggleForm()">+ New outreach</button>
+          <button id="newOutreach" type="button" onclick="toggleForm()">+ New outreach</button>
         </div>
       </div>
 
@@ -337,7 +340,13 @@
     const total = el("total");
     const login = el("loginForm");
     const workspace = el("workspace");
-    let editing = null, user = null, epoch = 0, busy = false;
+    let editing = null, user = null, epoch = 0, busy = false, activeOrg = null;
+    const orgSelect = el("organizationSelect");
+    const canManage = () => activeOrg && ["owner", "admin"].includes(activeOrg.role);
+    function applyPermissions() {
+      el("newOutreach").hidden = !canManage();
+      if (!canManage()) closeForm();
+    }
 
     function status(id, message) { el(id).textContent = message; }
     function setBusy(value) {
@@ -352,7 +361,7 @@
       el("saveButton").textContent = "Save outreach";
     }
     function toggleForm() {
-      if (busy || !user) return;
+      if (busy || !user || !canManage()) return;
       if (!form.hidden) closeForm();
       else { closeForm(); form.hidden = false; el("title").focus(); }
     }
@@ -362,7 +371,7 @@
       if (!records.length) {
         const p = document.createElement("p");
         p.className = "empty";
-        p.textContent = "No outreaches yet. Create your first outreach.";
+        p.textContent = canManage() ? "No outreaches yet. Create your first outreach." : "No outreaches yet.";
         list.append(p);
       }
       for (const record of records) {
@@ -399,14 +408,15 @@
         remove.className = "delete";
         remove.textContent = "Delete";
         remove.onclick = () => removeRecord(record.id);
-        card.append(edit, remove);
+        if (canManage()) card.append(edit, remove);
         list.append(card);
       }
     }
     async function loadRecords() {
-      const current = epoch;
-      const response = await api.from("outreaches").select("id,title,location,outreach_date,description", {count:"exact"}).order("outreach_date", {ascending:false}).order("id", {ascending:false});
-      if (current !== epoch || !user) return;
+      const current = epoch, org = activeOrg?.id;
+      if (!org) return;
+      const response = await api.from("outreaches").select("id,title,location,outreach_date,description", {count:"exact"}).eq("organization_id", org).order("outreach_date", {ascending:false}).order("id", {ascending:false});
+      if (current !== epoch || !user || activeOrg?.id !== org) return;
       if (response.error) throw response.error;
       render(response.data, response.count);
       status("outreachStatus", response.count > response.data.length ? "Showing the first " + response.data.length + " outreaches." : "");
@@ -421,11 +431,11 @@
       finally { if (current === epoch) setBusy(false); }
     }
     async function removeRecord(id) {
-      if (busy || !user || !confirm("Delete this outreach permanently?")) return;
+      if (busy || !user || !canManage() || !confirm("Delete this outreach permanently?")) return;
       const current = epoch;
       setBusy(true);
       try {
-        const response = await api.from("outreaches").delete().eq("id", id).select("id");
+        const response = await api.from("outreaches").delete().eq("organization_id", activeOrg.id).eq("id", id).select("id");
         if (current !== epoch) return;
         if (response.error || response.data?.length !== 1) throw response.error || new Error("Not deleted");
         if (editing === id) closeForm();
@@ -436,7 +446,7 @@
     }
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (busy || !user) return;
+      if (busy || !user || !canManage()) return;
       const data = { title: el("title").value.trim(), location: el("location").value.trim(),
         outreach_date: el("date").value, description: el("description").value.trim() || null };
       if (!data.title || !data.location || !data.outreach_date) {
@@ -446,7 +456,7 @@
       setBusy(true);
       status("outreachStatus", "Saving…");
       try {
-        const query = editing === null ? api.from("outreaches").insert(data) : api.from("outreaches").update(data).eq("id", editing);
+        const query = editing === null ? api.from("outreaches").insert({...data, organization_id: activeOrg.id}) : api.from("outreaches").update(data).eq("organization_id", activeOrg.id).eq("id", editing);
         const result = await query.select("id");
         if (current !== epoch) return;
         if (result.error || result.data?.length !== 1) throw result.error || new Error("Not saved");
@@ -459,6 +469,9 @@
     function showLogin(message = "") {
       epoch++;
       user = null;
+      activeOrg = null;
+      orgSelect.replaceChildren();
+      el("organizationRole").textContent = "";
       setBusy(false);
       closeForm();
       list.replaceChildren();
@@ -470,6 +483,25 @@
       login.reset();
       status("loginStatus", message);
     }
+    async function switchOrganization() {
+      if (!user) return;
+      const current = ++epoch;
+      activeOrg = null;
+      closeForm();
+      list.replaceChildren();
+      total.textContent = "—";
+      setBusy(false);
+      const { data, error } = await api.from("organization_members").select("organization_id,role,organizations(id,name)").eq("user_id", user.id);
+      if (current !== epoch) return;
+      if (error) { status("outreachStatus", "Could not verify organisation access."); return; }
+      const memberships = data.filter(m => m.organizations);
+      const selected = memberships.find(m => m.organization_id === orgSelect.value);
+      if (!selected) { status("outreachStatus", "Organisation access is no longer available."); return; }
+      activeOrg = {id:selected.organization_id, name:selected.organizations.name, role:selected.role};
+      el("organizationRole").textContent = "Access: " + activeOrg.role;
+      applyPermissions();
+      await refresh();
+    }
     async function enterWorkspace() {
       const current = ++epoch;
       workspace.hidden = true;
@@ -477,13 +509,26 @@
         const { data, error } = await api.auth.getUser();
         if (current !== epoch) return;
         if (error || !data.user) { showLogin(); return; }
-        // This is only a UI gate. The database independently enforces its existing RLS policy.
-        if (data.user.id !== "c7f5da14-bfec-4c08-aadd-8bc8fd8cdcf7") {
-          showLogin("This account is not authorised for the current workspace.");
+        const memberships = await api.from("organization_members").select("organization_id,role,organizations(id,name)").eq("user_id", data.user.id);
+        if (current !== epoch) return;
+        if (memberships.error) { showLogin("Unable to verify organisation access. Please sign in again."); return; }
+        const available = memberships.data.filter(m => m.organizations);
+        if (!available.length) {
+          showLogin("This account is not assigned to an organisation.");
           await api.auth.signOut({scope:"local"});
           return;
         }
         user = data.user;
+        orgSelect.replaceChildren();
+        for (const m of available) {
+          const option = document.createElement("option");
+          option.value = m.organization_id;
+          option.textContent = m.organizations.name;
+          orgSelect.append(option);
+        }
+        orgSelect.hidden = available.length < 2;
+        activeOrg = {id:available[0].organization_id, name:available[0].organizations.name, role:available[0].role};
+        el("organizationRole").textContent = available[0].organizations.name + " · " + available[0].role;
         el("loginPanel").hidden = true;
         login.reset();
         status("loginStatus", "");
@@ -491,6 +536,7 @@
         el("signOut").hidden = false;
         closeForm();
         setBusy(false);
+        applyPermissions();
         await refresh();
       } catch { if (current === epoch) showLogin("Unable to verify your session. Please sign in again."); }
     }
@@ -516,6 +562,7 @@
       } catch { status("outreachStatus", "Could not sign out. Please retry."); }
       finally { el("signOut").disabled = false; }
     });
+    orgSelect.addEventListener("change", switchOrganization);
     el("refreshButton").addEventListener("click", refresh);
     el("cancelButton").addEventListener("click", closeForm);
     if (api) {
