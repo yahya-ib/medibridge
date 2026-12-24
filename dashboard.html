@@ -490,6 +490,11 @@
       const result = await query.order("registered_at",{ascending:false}).limit(50);
       if (current !== epoch || activeOrg?.id !== org) return;
       if (result.error) throw result.error;
+      if (search && result.data.length) for (const kind of ["screening","referral"]) {
+        const select=el(kind+"Patient"), p=result.data[0];
+        if (![...select.options].some(o=>o.value===p.id)) select.add(new Option(p.id,p.id));
+        select.value=p.id;
+      }
       if (!search) for (const kind of ["screening","referral"]) {
         const select = el(kind+"Patient"), selected = select.value;
         select.replaceChildren(new Option("Select a demo patient",""));
