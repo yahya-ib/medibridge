@@ -6,15 +6,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <title>Cliniva | Connecting Care. Improving Health.</title>
-  <meta name="description" content="Cliniva is a healthcare management platform for medical outreaches, patient records, screenings and community healthcare programmes.">
-
+  <meta name="description" content="Cliniva is a modern healthcare management platform for organisations, medical outreaches and community healthcare.">
   <meta name="theme-color" content="#061b16">
+
+  <link rel="icon" type="image/png" href="cliniva-logo.png">
 
   <style>
     * {
-      box-sizing: border-box;
       margin: 0;
       padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
     }
 
     body {
@@ -25,36 +30,26 @@
     }
 
     .navbar {
-      max-width: 1200px;
+      max-width: 1250px;
       margin: auto;
-      padding: 25px 30px;
+      padding: 24px 35px;
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      align-items: center;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 27px;
-      font-weight: 800;
-      letter-spacing: -1px;
-    }
-
-    .logo {
-      width: 43px;
-      height: 43px;
-    }
-
-    .brand span {
-      color: #54e6a0;
+    .brand-logo {
+      display: block;
+      width: 230px;
+      height: auto;
     }
 
     .nav-link {
+      color: #d0e5d9;
       text-decoration: none;
-      color: #c0d7cb;
       font-size: 14px;
+      font-weight: 600;
+      transition: .2s;
     }
 
     .nav-link:hover {
@@ -62,13 +57,13 @@
     }
 
     main {
-      max-width: 1200px;
+      max-width: 1250px;
       margin: auto;
-      padding: 105px 30px 60px;
+      padding: 100px 35px 50px;
     }
 
     .hero {
-      max-width: 800px;
+      max-width: 850px;
     }
 
     .eyebrow {
@@ -81,7 +76,7 @@
     }
 
     h1 {
-      font-size: clamp(42px, 7vw, 76px);
+      font-size: clamp(43px, 7vw, 78px);
       line-height: 1.08;
       letter-spacing: -3px;
       margin-bottom: 25px;
@@ -95,13 +90,13 @@
       color: #a9c1b6;
       font-size: 17px;
       line-height: 1.9;
-      max-width: 620px;
+      max-width: 650px;
     }
 
     .actions {
       display: flex;
-      gap: 15px;
       flex-wrap: wrap;
+      gap: 15px;
       margin-top: 38px;
     }
 
@@ -110,8 +105,8 @@
       padding: 15px 25px;
       border-radius: 9px;
       text-decoration: none;
-      font-weight: 700;
       font-size: 14px;
+      font-weight: 700;
       transition: .2s;
     }
 
@@ -181,16 +176,20 @@
     }
 
     @media(max-width: 600px) {
+      .navbar {
+        padding: 20px;
+      }
+
+      .brand-logo {
+        width: 175px;
+      }
+
       main {
-        padding-top: 75px;
+        padding: 75px 20px 40px;
       }
 
       h1 {
         letter-spacing: -2px;
-      }
-
-      .navbar {
-        padding: 20px;
       }
 
       .features {
@@ -203,18 +202,13 @@
 <body>
 
   <nav class="navbar">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 100 100" fill="none"
-           xmlns="http://www.w3.org/2000/svg">
-        <path d="M76 18C62 5 39 7 23 22C7 37 7 62 23 78C39 94 62 95 78 80"
-              stroke="#54E6A0" stroke-width="13"
-              stroke-linecap="round"/>
-        <path d="M51 34V66M35 50H67"
-              stroke="#54E6A0" stroke-width="9"
-              stroke-linecap="round"/>
-      </svg>
-      Clini<span>va</span>
-    </div>
+    <a href="index.html" aria-label="Cliniva homepage">
+      <img
+        src="cliniva-logo.png"
+        alt="Cliniva - Connecting Care. Improving Health."
+        class="brand-logo"
+      >
+    </a>
 
     <a href="dashboard.html" class="nav-link">
       Dashboard →
@@ -224,6 +218,7 @@
   <main>
 
     <section class="hero">
+
       <div class="eyebrow">
         Healthcare Management & Technology
       </div>
@@ -248,6 +243,7 @@
           Explore Cliniva
         </a>
       </div>
+
     </section>
 
     <section class="features" id="features">
@@ -255,25 +251,33 @@
       <div class="feature">
         <small>01 / OUTREACH</small>
         <h3>Outreach Management</h3>
-        <p>Organise and coordinate community medical programmes.</p>
+        <p>
+          Organise and coordinate community medical programmes.
+        </p>
       </div>
 
       <div class="feature">
         <small>02 / PATIENTS</small>
         <h3>Patient Registration</h3>
-        <p>Maintain organised patient registration and records.</p>
+        <p>
+          Maintain organised patient registration and records.
+        </p>
       </div>
 
       <div class="feature">
         <small>03 / SCREENING</small>
         <h3>Health Screening</h3>
-        <p>Document screening activities and patient findings.</p>
+        <p>
+          Document screening activities and patient findings.
+        </p>
       </div>
 
       <div class="feature">
         <small>04 / ANALYTICS</small>
         <h3>Reports & Analytics</h3>
-        <p>Monitor healthcare activities and evaluate their impact.</p>
+        <p>
+          Monitor healthcare activities and evaluate their impact.
+        </p>
       </div>
 
     </section>
