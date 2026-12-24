@@ -125,8 +125,9 @@
 
     button:hover { background: #7af5b9; }
 
+    [hidden] { display: none !important; }
+
     form {
-      display: none;
       background: #102b22;
       border: 1px solid #204735;
       padding: 25px;
@@ -184,6 +185,13 @@
       line-height: 1.6;
     }
 
+    .login-panel { max-width: 470px; margin: 25px auto; }
+    .login-panel form { margin-top: 18px; }
+    .status { color: #c7ded2; line-height: 1.5; margin: 10px 0; }
+    .edit { margin: 18px 10px 0 0; }
+    .secondary { background: transparent; color: #d3e8dc; border: 1px solid #355b50; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; }
     .delete {
       background: #713b3b;
       color: white;
@@ -230,10 +238,24 @@
     <div class="header-right">
       <a href="index.html">Home</a>
       <span>Healthcare Management</span>
+      <button id="signOut" type="button" class="secondary" hidden>Sign out</button>
     </div>
   </header>
 
   <main>
+    <section id="loginPanel" class="login-panel">
+      <h1>Sign in to Cliniva</h1>
+      <p class="subtitle">Private workspace for authorised users.</p>
+      <form id="loginForm">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button id="loginButton" type="submit">Sign in</button>
+        <p id="loginStatus" class="status" role="status" aria-live="polite">Checking your session…</p>
+      </form>
+    </section>
+    <div id="workspace" hidden>
     <section class="welcome">
       <small>Cliniva Workspace</small>
       <h1>Dashboard</h1>
@@ -246,35 +268,36 @@
     <section class="stats">
       <div class="card">
         <p>Medical outreaches</p>
-        <h2 id="total">0</h2>
+        <h2 id="total">—</h2>
       </div>
 
       <div class="card">
         <p>Patients registered</p>
-        <h2>0</h2>
+        <h2>—</h2>
       </div>
 
       <div class="card">
         <p>Health screenings</p>
-        <h2>0</h2>
+        <h2>—</h2>
       </div>
 
       <div class="card">
         <p>Referrals</p>
-        <h2>0</h2>
+        <h2>—</h2>
       </div>
     </section>
 
     <section>
       <div class="section-heading">
         <h2>Medical outreaches</h2>
-        <button type="button" onclick="toggleForm()">
-          + New outreach
-        </button>
+        <div class="controls">
+          <button type="button" id="refreshButton" class="secondary">Refresh</button>
+          <button type="button" onclick="toggleForm()">+ New outreach</button>
+        </div>
       </div>
 
-      <form id="outreachForm">
-        <h3>Create new outreach</h3>
+      <form id="outreachForm" hidden>
+        <h3 id="formTitle">Create new outreach</h3>
 
         <label for="title">Outreach title</label>
         <input id="title" placeholder="Enter outreach title" required>
@@ -289,11 +312,14 @@
         <textarea id="description"
           placeholder="Describe the outreach programme"></textarea>
 
-        <button type="submit">Save outreach</button>
+        <button id="saveButton" type="submit">Save outreach</button>
+        <button id="cancelButton" type="button" class="secondary">Cancel</button>
       </form>
 
+      <p id="outreachStatus" class="status" role="status" aria-live="polite"></p>
       <div id="outreachList"></div>
     </section>
+    </div>
   </main>
 
   <footer>
@@ -304,109 +330,203 @@
   <script src="supabase.js"></script>
 
   <script>
-    const form = document.getElementById("outreachForm");
-    const list = document.getElementById("outreachList");
-    const total = document.getElementById("total");
+    const api = window.mediBridgeSupabase;
+    const el = id => document.getElementById(id);
+    const form = el("outreachForm");
+    const list = el("outreachList");
+    const total = el("total");
+    const login = el("loginForm");
+    const workspace = el("workspace");
+    let editing = null, user = null, epoch = 0, busy = false;
 
-    let outreaches = [];
-
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("medibridgeOutreaches") || "[]"
-      );
-
-      if (Array.isArray(saved)) {
-        outreaches = saved;
-      }
-    } catch (error) {
-      console.error("Could not read saved outreaches:", error);
+    function status(id, message) { el(id).textContent = message; }
+    function setBusy(value) {
+      busy = value;
+      workspace.querySelectorAll("button").forEach(button => button.disabled = value);
     }
-
+    function closeForm() {
+      editing = null;
+      form.reset();
+      form.hidden = true;
+      el("formTitle").textContent = "Create new outreach";
+      el("saveButton").textContent = "Save outreach";
+    }
     function toggleForm() {
-      form.style.display =
-        form.style.display === "block" ? "none" : "block";
+      if (busy || !user) return;
+      if (!form.hidden) closeForm();
+      else { closeForm(); form.hidden = false; el("title").focus(); }
     }
-
-    function saveData() {
-      localStorage.setItem(
-        "medibridgeOutreaches",
-        JSON.stringify(outreaches)
-      );
-    }
-
-    function renderOutreaches() {
-      list.innerHTML = "";
-      total.textContent = outreaches.length;
-
-      if (outreaches.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "empty";
-        empty.textContent =
-          "No outreaches yet. Create your first outreach.";
-        list.appendChild(empty);
-        return;
+    function render(records, count) {
+      list.replaceChildren();
+      total.textContent = count ?? records.length;
+      if (!records.length) {
+        const p = document.createElement("p");
+        p.className = "empty";
+        p.textContent = "No outreaches yet. Create your first outreach.";
+        list.append(p);
       }
-
-      outreaches.forEach((outreach, index) => {
-        const card = document.createElement("div");
+      for (const record of records) {
+        const card = document.createElement("article");
         card.className = "outreach";
-
-        const heading = document.createElement("h3");
-        heading.textContent =
-          outreach.title || "Untitled outreach";
-
-        const location = document.createElement("p");
-        location.textContent =
-          "Location: " + (outreach.location || "Not specified");
-
-        const date = document.createElement("p");
-        date.textContent =
-          "Date: " + (outreach.date || "Not specified");
-
-        const description = document.createElement("p");
-        description.textContent = outreach.description || "";
-
+        const h = document.createElement("h3");
+        h.textContent = record.title;
+        card.append(h);
+        for (const value of ["Location: " + record.location, "Date: " + record.outreach_date, record.description || ""]) {
+          if (!value) continue;
+          const p = document.createElement("p");
+          p.textContent = value;
+          card.append(p);
+        }
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "edit";
+        edit.textContent = "Edit";
+        edit.onclick = () => {
+          if (busy || !user) return;
+          editing = record.id;
+          el("title").value = record.title;
+          el("location").value = record.location;
+          el("date").value = record.outreach_date;
+          el("description").value = record.description || "";
+          el("formTitle").textContent = "Edit outreach";
+          el("saveButton").textContent = "Save changes";
+          form.hidden = false;
+          form.scrollIntoView({block: "nearest"});
+          el("title").focus();
+        };
         const remove = document.createElement("button");
+        remove.type = "button";
         remove.className = "delete";
         remove.textContent = "Delete";
-
-        remove.onclick = () => {
-          if (confirm("Are you sure you want to delete this outreach?")) {
-            outreaches.splice(index, 1);
-            saveData();
-            renderOutreaches();
-          }
-        };
-
-        card.append(
-          heading,
-          location,
-          date,
-          description,
-          remove
-        );
-
-        list.appendChild(card);
-      });
+        remove.onclick = () => removeRecord(record.id);
+        card.append(edit, remove);
+        list.append(card);
+      }
     }
-
-    form.addEventListener("submit", event => {
+    async function loadRecords() {
+      const current = epoch;
+      const response = await api.from("outreaches").select("id,title,location,outreach_date,description", {count:"exact"}).order("outreach_date", {ascending:false}).order("id", {ascending:false});
+      if (current !== epoch || !user) return;
+      if (response.error) throw response.error;
+      render(response.data, response.count);
+      status("outreachStatus", response.count > response.data.length ? "Showing the first " + response.data.length + " outreaches." : "");
+    }
+    async function refresh() {
+      if (busy || !user) return;
+      const current = epoch;
+      setBusy(true);
+      status("outreachStatus", "Loading outreaches…");
+      try { await loadRecords(); }
+      catch { if (current === epoch) status("outreachStatus", "Could not load outreaches. Please retry."); }
+      finally { if (current === epoch) setBusy(false); }
+    }
+    async function removeRecord(id) {
+      if (busy || !user || !confirm("Delete this outreach permanently?")) return;
+      const current = epoch;
+      setBusy(true);
+      try {
+        const response = await api.from("outreaches").delete().eq("id", id).select("id");
+        if (current !== epoch) return;
+        if (response.error || response.data?.length !== 1) throw response.error || new Error("Not deleted");
+        if (editing === id) closeForm();
+        status("outreachStatus", "Outreach deleted.");
+        try { await loadRecords(); } catch { status("outreachStatus", "Deleted, but the list could not refresh. Use Refresh."); }
+      } catch { if (current === epoch) status("outreachStatus", "Could not delete the outreach. Check your permissions and try again."); }
+      finally { if (current === epoch) setBusy(false); }
+    }
+    form.addEventListener("submit", async event => {
       event.preventDefault();
-
-      outreaches.push({
-        title: document.getElementById("title").value.trim(),
-        location: document.getElementById("location").value.trim(),
-        date: document.getElementById("date").value,
-        description: document.getElementById("description").value.trim()
-      });
-
-      saveData();
-      renderOutreaches();
-      form.reset();
-      toggleForm();
+      if (busy || !user) return;
+      const data = { title: el("title").value.trim(), location: el("location").value.trim(),
+        outreach_date: el("date").value, description: el("description").value.trim() || null };
+      if (!data.title || !data.location || !data.outreach_date) {
+        status("outreachStatus", "Please enter a title, location and date."); return;
+      }
+      const current = epoch;
+      setBusy(true);
+      status("outreachStatus", "Saving…");
+      try {
+        const query = editing === null ? api.from("outreaches").insert(data) : api.from("outreaches").update(data).eq("id", editing);
+        const result = await query.select("id");
+        if (current !== epoch) return;
+        if (result.error || result.data?.length !== 1) throw result.error || new Error("Not saved");
+        closeForm();
+        try { await loadRecords(); status("outreachStatus", "Outreach saved."); }
+        catch { status("outreachStatus", "Outreach saved, but the list could not refresh. Use Refresh."); }
+      } catch { if (current === epoch) status("outreachStatus", "Could not save the outreach. Check your permissions and try again."); }
+      finally { if (current === epoch) setBusy(false); }
     });
-
-    renderOutreaches();
+    function showLogin(message = "") {
+      epoch++;
+      user = null;
+      setBusy(false);
+      closeForm();
+      list.replaceChildren();
+      total.textContent = "—";
+      status("outreachStatus", "");
+      workspace.hidden = true;
+      el("signOut").hidden = true;
+      el("loginPanel").hidden = false;
+      login.reset();
+      status("loginStatus", message);
+    }
+    async function enterWorkspace() {
+      const current = ++epoch;
+      workspace.hidden = true;
+      try {
+        const { data, error } = await api.auth.getUser();
+        if (current !== epoch) return;
+        if (error || !data.user) { showLogin(); return; }
+        // This is only a UI gate. The database independently enforces its existing RLS policy.
+        if (data.user.id !== "c7f5da14-bfec-4c08-aadd-8bc8fd8cdcf7") {
+          showLogin("This account is not authorised for the current workspace.");
+          await api.auth.signOut({scope:"local"});
+          return;
+        }
+        user = data.user;
+        el("loginPanel").hidden = true;
+        login.reset();
+        status("loginStatus", "");
+        workspace.hidden = false;
+        el("signOut").hidden = false;
+        closeForm();
+        setBusy(false);
+        await refresh();
+      } catch { if (current === epoch) showLogin("Unable to verify your session. Please sign in again."); }
+    }
+    login.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!api) return;
+      el("loginButton").disabled = true;
+      status("loginStatus", "Signing in…");
+      try {
+        const { error } = await api.auth.signInWithPassword({email:el("email").value.trim(), password:el("password").value});
+        el("password").value = "";
+        if (error) { status("loginStatus", "Sign-in failed. Check your email and password."); return; }
+        await enterWorkspace();
+      } catch { status("loginStatus", "Could not connect. Please try again."); }
+      finally { el("loginButton").disabled = false; }
+    });
+    el("signOut").addEventListener("click", async () => {
+      el("signOut").disabled = true;
+      try {
+        const { error } = await api.auth.signOut({scope:"local"});
+        if (error) throw error;
+        showLogin("Signed out.");
+      } catch { status("outreachStatus", "Could not sign out. Please retry."); }
+      finally { el("signOut").disabled = false; }
+    });
+    el("refreshButton").addEventListener("click", refresh);
+    el("cancelButton").addEventListener("click", closeForm);
+    if (api) {
+      api.auth.onAuthStateChange(event => {
+        if (event === "SIGNED_OUT") showLogin("Signed out.");
+      });
+      enterWorkspace();
+    } else {
+      showLogin("The Supabase connection could not load. Refresh the page and try again.");
+      el("loginButton").disabled = true;
+    }
   </script>
 </body>
 </html>
