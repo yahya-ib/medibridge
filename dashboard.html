@@ -255,6 +255,20 @@
         <p id="loginStatus" class="status" role="status" aria-live="polite">Checking your session…</p>
       </form>
     </section>
+    <section id="invitationPanel" class="login-panel" hidden aria-labelledby="invitationHeading">
+      <h2 id="invitationHeading">Organisation invitations</h2>
+      <p class="status" id="invitationStatus" role="status" aria-live="polite"></p>
+      <form id="setPasswordForm" hidden>
+        <h3>Set your Cliniva password</h3>
+        <p class="status">If this is your first login, choose a password so you can sign in again.</p>
+        <label for="newPassword">New password (at least 12 characters)</label>
+        <input id="newPassword" type="password" minlength="12" autocomplete="new-password" required>
+        <label for="confirmPassword">Confirm password</label>
+        <input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required>
+        <button type="submit">Save password</button>
+      </form>
+      <div id="myInvitationList"></div>
+    </section>
     <div id="workspace" hidden>
     <section class="welcome">
       <small>Cliniva Workspace</small>
@@ -293,16 +307,19 @@
 
     <section id="teamSection" aria-labelledby="teamHeading" hidden>
       <div class="section-heading"><h2 id="teamHeading">Team management</h2></div>
-      <p class="status">Add someone who already has a confirmed Cliniva account. Only organisation owners can manage this team.</p>
+      <p class="status">Invite colleagues by email. Invitations expire after seven days; members must sign in with the invited, verified email and accept. Owners manage admins, staff and viewers; admins manage staff and viewers.</p>
       <form id="teamForm">
-        <h3>Add a team member</h3>
-        <label for="teamEmail">Cliniva account email</label>
+        <h3>Invite a team member</h3>
+        <label for="teamEmail">Staff email address</label>
         <input id="teamEmail" type="email" autocomplete="off" maxlength="254" required>
         <label for="teamRole">Role</label>
-        <select id="teamRole"><option value="viewer">Viewer — read-only access</option><option value="admin">Admin — manage outreach and demo records</option></select>
-        <button type="submit">Add member</button>
+        <select id="teamRole"></select>
+        <button type="submit">Create and send invitation</button>
       </form>
       <p id="teamStatus" class="status" role="status" aria-live="polite"></p>
+      <h3>Pending invitations</h3>
+      <div id="pendingInvitationList"></div>
+      <h3 style="margin-top:25px">Current members</h3>
       <div id="teamList"></div>
     </section>
     <section aria-labelledby="patientHeading">
@@ -387,6 +404,9 @@
     © 2026 Cliniva. Connecting Care. Improving Health.
   </footer>
 
+  <script>
+    window.clinivaInviteCallback = new URLSearchParams(location.hash.slice(1)).get("type") === "invite";
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js"></script>
 
@@ -401,19 +421,26 @@
     let editing = null, user = null, epoch = 0, busy = false, activeOrg = null;
     const orgSelect = el("organizationSelect");
     const canManage = () => activeOrg && ["owner", "admin"].includes(activeOrg.role);
+    const canRecord = () => activeOrg && ["owner","admin","staff"].includes(activeOrg.role);
+    const roles = {owner:"Owner",admin:"Admin",staff:"Staff",viewer:"Viewer"};
+    const availableRoles = () => activeOrg?.role === "owner" ? ["viewer","staff","admin"] : ["viewer","staff"];
+    const labels = {viewer:"Viewer — read-only access",staff:"Staff — register and record demo care",admin:"Admin — manage outreaches, demo records and staff"};
+    const teamRpc = (action, args={}) => api.rpc("cliniva_team",{p_action:action,...args});
+    let inviteBusy = false, requirePassword = Boolean(window.clinivaInviteCallback), myInvites = [];
     function applyPermissions() {
-      el("teamSection").hidden = activeOrg?.role !== "owner";
+      el("teamSection").hidden = !canManage();
+      el("teamRole").replaceChildren(...availableRoles().map(role=>new Option(labels[role],role)));
       el("newOutreach").hidden = !canManage();
-      el("patientForm").hidden = !canManage();
-      el("screeningForm").hidden = !canManage();
-      el("referralForm").hidden = !canManage();
+      el("patientForm").hidden = !canRecord();
+      el("screeningForm").hidden = !canRecord();
+      el("referralForm").hidden = !canRecord();
       if (!canManage()) closeForm();
     }
 
     function status(id, message) { el(id).textContent = message; }
     function setBusy(value) {
       busy = value;
-      workspace.querySelectorAll("button").forEach(button => button.disabled = value);
+      workspace.querySelectorAll("button").forEach(button => button.disabled = value || button.dataset.permanentDisabled === "true");
     }
     function closeForm() {
       editing = null;
@@ -476,47 +503,124 @@
     }
 
     function resetTeam() {
-      el("teamList").replaceChildren(); el("teamForm").reset(); status("teamStatus","");
+      el("teamList").replaceChildren(); el("pendingInvitationList").replaceChildren();
+      el("teamForm").reset(); status("teamStatus","");
+    }
+    function teamCard(headingText,detail) {
+      const card=document.createElement("article"); card.className="outreach";
+      const heading=document.createElement("h3"); heading.textContent=headingText; heading.style.overflowWrap="anywhere";
+      const p=document.createElement("p");p.textContent=detail;card.append(heading,p);return card;
+    }
+    function actionButton(label,handler,style="secondary") {
+      const button=document.createElement("button");button.type="button";button.className=style;button.textContent=label;
+      button.disabled=busy;button.onclick=handler;return button;
     }
     async function loadTeam() {
       const current=epoch,org=activeOrg?.id;
-      if(!org||activeOrg.role!=="owner")return;
-      const r=await api.rpc("list_organization_team",{p_org:org});
+      if(!org||!canManage())return;
+      const r=await teamRpc("list",{p_org:org});
       if(current!==epoch||activeOrg?.id!==org)return;
       if(r.error)throw r.error;
-      const list=el("teamList");list.replaceChildren();
-      for(const member of r.data){
-        const card=document.createElement("article");card.className="outreach";
-        const heading=document.createElement("h3");heading.textContent=member.email||member.user_id;heading.style.overflowWrap="anywhere";
-        const role=document.createElement("p");role.textContent="Role: "+member.role;
-        card.append(heading,role);
-        if(member.role!=="owner"){
-          const select=document.createElement("select");select.setAttribute("aria-label","Role for "+(member.email||member.user_id));
-          select.add(new Option("Viewer","viewer"));select.add(new Option("Admin","admin"));select.value=member.role;
-          const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="Change role";
-          save.onclick=()=>teamAction("change",{p_user:member.user_id,p_role:select.value});
-          const remove=document.createElement("button");remove.type="button";remove.className="delete";remove.textContent="Remove member";
-          remove.onclick=()=>{if(confirm("Remove this member from the current organisation?"))teamAction("remove",{p_user:member.user_id});};
-          card.append(select,save,remove);
+      const team=el("teamList"), pending=el("pendingInvitationList");
+      team.replaceChildren();pending.replaceChildren();
+      for(const member of r.data.members){
+        const card=teamCard(member.email||member.user_id,"Role: "+(roles[member.role]||member.role));
+        const mayEdit=member.user_id!==user.id&&member.role!=="owner"&&(activeOrg.role==="owner"||member.role!=="admin");
+        if(mayEdit){
+          const select=document.createElement("select");select.setAttribute("aria-label","Role for "+(member.email||member.user_id));select.style.marginTop="15px";
+          select.replaceChildren(...availableRoles().map(role=>new Option(roles[role],role)));select.value=member.role;
+          const actions=document.createElement("div");actions.className="controls";
+          actions.append(actionButton("Change role",()=>teamAction("change",{p_user:member.user_id,p_role:select.value})));
+          actions.append(actionButton("Remove member",()=>{if(confirm("Remove this member from the current organisation?"))teamAction("remove",{p_user:member.user_id});},"delete"));
+          card.append(select,actions);
         }
-        list.append(card);
+        team.append(card);
+      }
+      if(!r.data.invitations.length){const p=document.createElement("p");p.className="empty";p.textContent="No pending invitations.";pending.append(p);}
+      for(const invitation of r.data.invitations){
+        const card=teamCard(invitation.email,(roles[invitation.role]||invitation.role)+" · Expires "+new Date(invitation.expires_at).toLocaleDateString());
+        const actions=document.createElement("div");actions.className="controls";actions.style.marginTop="12px";
+        const send=actionButton("Send email",()=>teamAction("send",{p_invite:invitation.id}));
+        if(invitation.email_attempts>=3){send.dataset.permanentDisabled="true";send.disabled=true;send.title="Email retry limit reached. Cancel and issue a new invitation if necessary.";}
+        const link=document.createElement("a");link.href="mailto:"+encodeURIComponent(invitation.email)+"?subject="+encodeURIComponent("Join Cliniva")+"&body="+encodeURIComponent("You have an invitation to join our Cliniva organisation. If you already have a confirmed Cliniva account, sign in and accept the invitation here: https://yahya-ib.github.io/medibridge/dashboard.html");
+        link.textContent="Share sign-in link";link.style.color="#54e6a0";link.style.alignSelf="center";
+        actions.append(send,link,actionButton("Cancel invitation",()=>{if(confirm("Cancel this pending invitation?"))teamAction("revoke",{p_invite:invitation.id});},"delete"));
+        card.append(actions);pending.append(card);
       }
     }
+    async function sendInvitation(org,invite) {
+      try{
+        const response=await api.functions.invoke("cliniva-staff-invite",{body:{org,invite}});
+        if(response.error||!response.data?.sent)return "Invitation saved, but automatic email was not confirmed. Existing members can use the shared sign-in link; new accounts may require email setup.";
+        return "Invitation saved. Supabase accepted the email request; delivery is not guaranteed.";
+      }catch{return "Invitation saved, but the email request failed. You can retry from Pending invitations.";}
+    }
     async function teamAction(action,extra){
-      if(busy||activeOrg?.role!=="owner")return;
+      if(busy||!canManage())return;
       const current=epoch,org=activeOrg.id;setBusy(true);status("teamStatus","Saving…");
       try{
-        const r=await api.rpc("manage_organization_member",{p_org:org,p_action:action,...extra});
+        let message="Team updated.";
+        if(action==="send") message=await sendInvitation(org,extra.p_invite);
+        else{
+          const r=await teamRpc(action,{p_org:org,...extra});
+          if(r.error)throw r.error;
+          if(action==="create"){
+            if(current===epoch)status("teamStatus","Invitation saved. Requesting email…");
+            message=await sendInvitation(org,r.data.id);
+            if(current===epoch)el("teamForm").reset();
+          }
+        }
         if(current!==epoch)return;
-        if(r.error)throw r.error;
-        el("teamForm").reset();
-        try{await loadTeam();if(current===epoch)status("teamStatus","Team updated.");}
-        catch{if(current===epoch)status("teamStatus","Team updated, but the list could not refresh. Use Refresh.");}
-      }catch(e){if(current===epoch)status("teamStatus",["No confirmed Cliniva account found","Already a team member"].includes(e.message)?e.message+".":"Could not update the team. Please retry.");}
+        try{await loadTeam();if(current===epoch)status("teamStatus",message);}
+        catch{if(current===epoch)status("teamStatus",message+" Refresh to see the team.");}
+      }catch(e){if(current===epoch)status("teamStatus",["Invitation already pending","Already a team member","Invitation limit reached","Invitation unavailable","Invalid invitation","Cannot modify this member","Invalid role"].includes(e?.message)?e.message+".":"Could not update the team. Please retry.");}
       finally{if(current===epoch)setBusy(false);}
     }
     el("teamForm").addEventListener("submit",event=>{
-      event.preventDefault();teamAction("add",{p_email:el("teamEmail").value.trim(),p_role:el("teamRole").value});
+      event.preventDefault();teamAction("create",{p_email:el("teamEmail").value.trim(),p_role:el("teamRole").value});
+    });
+    function setInviteBusy(value){
+      inviteBusy=value;el("invitationPanel").querySelectorAll("button").forEach(button=>button.disabled=value);
+    }
+    function clearInvitations(){
+      myInvites=[];inviteBusy=false;el("invitationPanel").hidden=true;el("myInvitationList").replaceChildren();
+      el("setPasswordForm").reset();el("setPasswordForm").hidden=true;status("invitationStatus","");
+    }
+    function renderInvitations(invites,hasMembership){
+      myInvites=invites;const panel=el("invitationPanel"),list=el("myInvitationList");
+      list.replaceChildren();panel.hidden=hasMembership&&!invites.length;
+      el("setPasswordForm").hidden=!invites.length;
+      status("invitationStatus",invites.length?"Signed in as "+user.email+". Accept an invitation to join its organisation.":hasMembership?"":"No active organisation or invitation. Ask your organisation administrator to invite your email.");
+      for(const inv of invites){
+        const card=teamCard(inv.organization_name,"Role: "+(roles[inv.role]||inv.role)+" · Expires "+new Date(inv.expires_at).toLocaleDateString());
+        const accept=actionButton("Accept invitation",async()=>{
+          if(inviteBusy||!user)return;
+          if(requirePassword){status("invitationStatus","Set your password above before accepting your first invitation.");el("newPassword").focus();return;}
+          const current=epoch;setInviteBusy(true);status("invitationStatus","Accepting invitation…");
+          try{
+            const result=await teamRpc("accept",{p_invite:inv.id});
+            if(current!==epoch)return;
+            if(result.error)throw result.error;
+            await enterWorkspace(result.data.organization_id);
+          }catch{if(current===epoch)status("invitationStatus","Could not accept the invitation. It may have expired or been cancelled.");}
+          finally{if(current===epoch)setInviteBusy(false);}
+        });
+        accept.disabled=inviteBusy;accept.style.marginTop="12px";card.append(accept);list.append(card);
+      }
+    }
+    el("setPasswordForm").addEventListener("submit",async event=>{
+      event.preventDefault();if(inviteBusy||!user)return;
+      const password=el("newPassword").value;
+      if(password!==el("confirmPassword").value||password.length<12){status("invitationStatus","Passwords must match and have at least 12 characters.");return;}
+      const current=epoch;setInviteBusy(true);
+      try{
+        const result=await api.auth.updateUser({password});
+        if(current!==epoch)return;
+        if(result.error)throw result.error;
+        requirePassword=false;el("setPasswordForm").reset();el("setPasswordForm").hidden=true;
+        status("invitationStatus","Password saved. You can now accept your invitation.");
+      }catch{if(current===epoch)status("invitationStatus","Could not save the password. Try a stronger password or sign in again.");}
+      finally{if(current===epoch)setInviteBusy(false);}
     });
     function resetPatients() {
       el("patientList").replaceChildren();
@@ -608,13 +712,13 @@
         const date=document.createElement("p");date.textContent="Created: "+new Date(record.created_at).toLocaleString();
         const state=document.createElement("p");state.textContent=(kind==="screening"?"Fictional outcome: ":"Status: ")+demoLabel(kind==="screening"?record.outcome:record.status);
         card.append(title,patient,date,state);
-        if(kind==="referral"&&canManage()){
+        if(kind==="referral"&&canRecord()){
           const select=document.createElement("select");select.setAttribute("aria-label","Update demo referral status");
           for(const value of ["pending","completed","cancelled"])select.add(new Option(demoLabel(value),value));
           select.value=record.status;
           const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent="Update status";button.disabled=busy;
           button.onclick=async()=>{
-            if(busy||!canManage())return;const version=epoch,orgId=activeOrg.id;
+            if(busy||!canRecord())return;const version=epoch,orgId=activeOrg.id;
             setBusy(true);
             try{
               const r=await api.from("referrals_demo").update({status:select.value}).eq("id",record.id).eq("organization_id",orgId).select("id");
@@ -631,7 +735,7 @@
     }
     for(const kind of ["screening","referral"]){
       el(kind+"Form").addEventListener("submit",async event=>{
-        event.preventDefault();if(busy||!user||!canManage())return;
+        event.preventDefault();if(busy||!user||!canRecord())return;
         const current=epoch,org=activeOrg.id,patient=el(kind+"Patient").value;
         if(!patient){status(kind+"Status","Select a demo patient first.");return;}
         const data=kind==="screening"?{screening_type:el("screeningType").value,outcome:el("screeningOutcome").value}:{destination:el("referralDestination").value};
@@ -650,7 +754,7 @@
       setBusy(true);
       status("outreachStatus", "Loading outreaches…");
       try {
-        if(activeOrg?.role==="owner") { try{await loadTeam();}catch{if(current===epoch)status("teamStatus","Could not load the team. Please retry.");} }
+        if(canManage()) { try{await loadTeam();}catch{if(current===epoch)status("teamStatus","Could not load the team. Please retry.");} }
         try { await loadRecords(); }
         catch { if (current === epoch) status("outreachStatus", "Could not load outreaches. Please retry."); }
         try { await loadPatients(); }
@@ -708,6 +812,7 @@
       list.replaceChildren();
       resetPatients();
       resetTeam();
+      clearInvitations(); requirePassword=false;
       total.textContent = "—";
       status("outreachStatus", "");
       workspace.hidden = true;
@@ -720,6 +825,7 @@
       if (!user) return;
       const current = ++epoch;
       activeOrg = null;
+      applyPermissions(); resetTeam();
       closeForm();
       list.replaceChildren();
       resetPatients();
@@ -736,43 +842,35 @@
       applyPermissions();
       await refresh();
     }
-    async function enterWorkspace() {
+    async function enterWorkspace(preferredOrg=null) {
       const current = ++epoch;
-      workspace.hidden = true;
+      workspace.hidden = true;activeOrg=null;resetTeam();resetPatients();list.replaceChildren();
+      clearInvitations();
       try {
         const { data, error } = await api.auth.getUser();
         if (current !== epoch) return;
         if (error || !data.user) { showLogin(); return; }
-        const memberships = await api.from("organization_members").select("organization_id,role,organizations(id,name)").eq("user_id", data.user.id);
-        if (current !== epoch) return;
-        if (memberships.error) { showLogin("Unable to verify organisation access. Please sign in again."); return; }
-        const available = memberships.data.filter(m => m.organizations);
-        if (!available.length) {
-          showLogin("This account is not assigned to an organisation.");
-          await api.auth.signOut({scope:"local"});
-          return;
-        }
-        user = data.user;
+        user=data.user;
+        const [memberships, invitations] = await Promise.all([
+          api.from("organization_members").select("organization_id,role,organizations(id,name)").eq("user_id", user.id),
+          teamRpc("mine")
+        ]);
+        if(current!==epoch)return;
+        if(memberships.error){showLogin("Unable to verify organisation access. Please sign in again.");return;}
+        const available=memberships.data.filter(m=>m.organizations);
+        el("loginPanel").hidden=true;login.reset();status("loginStatus","");
+        el("signOut").hidden=false;
+        renderInvitations(invitations.error?[]:invitations.data,available.length>0);
+        if(invitations.error){el("invitationPanel").hidden=false;status("invitationStatus","Unable to check invitations. Refresh the page to retry.");}
+        if(!available.length){setBusy(false);return;}
         orgSelect.replaceChildren();
-        for (const m of available) {
-          const option = document.createElement("option");
-          option.value = m.organization_id;
-          option.textContent = m.organizations.name;
-          orgSelect.append(option);
-        }
-        orgSelect.hidden = available.length < 2;
-        activeOrg = {id:available[0].organization_id, name:available[0].organizations.name, role:available[0].role};
-        el("organizationRole").textContent = available[0].organizations.name + " · " + available[0].role;
-        el("loginPanel").hidden = true;
-        login.reset();
-        status("loginStatus", "");
-        workspace.hidden = false;
-        el("signOut").hidden = false;
-        closeForm();
-        setBusy(false);
-        applyPermissions();
-        await refresh();
-      } catch { if (current === epoch) showLogin("Unable to verify your session. Please sign in again."); }
+        for(const m of available)orgSelect.add(new Option(m.organizations.name,m.organization_id));
+        const selected=available.find(m=>m.organization_id===preferredOrg)||available[0];
+        orgSelect.value=selected.organization_id;orgSelect.hidden=available.length<2;
+        activeOrg={id:selected.organization_id,name:selected.organizations.name,role:selected.role};
+        el("organizationRole").textContent=selected.organizations.name+" · "+(roles[selected.role]||selected.role);
+        workspace.hidden=false;closeForm();setBusy(false);applyPermissions();await refresh();
+      }catch{if(current===epoch)showLogin("Unable to verify your session. Please sign in again.");}
     }
     login.addEventListener("submit", async event => {
       event.preventDefault();
@@ -799,7 +897,7 @@
     orgSelect.addEventListener("change", switchOrganization);
     el("patientForm").addEventListener("submit", async event => {
       event.preventDefault();
-      if (busy || !user || !canManage()) return;
+      if (busy || !user || !canRecord()) return;
       const current = epoch, org = activeOrg.id, outreach = el("patientOutreach").value;
       setBusy(true); status("patientStatus", "Registering demo patient…");
       try {
